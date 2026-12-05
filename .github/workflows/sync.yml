@@ -1,0 +1,33 @@
+name: Sync Skill from Google Drive
+on:
+  workflow_dispatch:
+    inputs:
+      drive_file_id:
+        description: 'Google Drive File ID of the skill zip'
+        required: true
+        default: '1VfcundoVajnrZ-x95036ZX6lHjTGeG-d'
+  schedule:
+    - cron: '0 16 * * *'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and Extract
+        env:
+          FILE_ID: ${{ github.event.inputs.drive_file_id || '1VfcundoVajnrZ-x95036ZX6lHjTGeG-d' }}
+        run: |
+          curl -fSL "https://drive.usercontent.google.com/download?id=${FILE_ID}&export=download&confirm=t" -o /tmp/skill.zip
+          unzip -o /tmp/skill.zip -d .
+          python3 -B -S scripts/test_real_cases.py
+      - name: Commit and Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: sync metaphysics-master from Google Drive"
+            git push
+          fi
