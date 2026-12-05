@@ -1,18 +1,7 @@
 #!/usr/bin/env python3
 """
-Metaphysics Master Deterministic Engine v3.0 (Pure Python Stdlib)
-8 High-Precision Deterministic Modules (python3 -S zero external dependencies):
-  1. almanac / zeri : Solar-longitude solar terms, GanZhi pillars, Moon General, Jianchu, clashes
-  2. daliuren       : Da Liu Ren (Heaven/Earth plates, 4 Lessons, 9 Principles w/ Meng-Zhong-Ji & Fuyin Duzhuan,
-                      3 Transmissions + Xun Dungan + 6 Relations + 12 Generals + Shensha)
-  3. ziwei          : Zi Wei Dou Shu (12 Palaces, 5-Element Bureau, 14 Major Stars + 6 Auspicious + 6 Malefics + Lucun,
-                      Full 10-Stem 4 Transformations, 10-Year Daxian, Classical Pattern Detection, Sanfang Sizheng)
-  4. meihua         : Meihua Yishu (time/number casting, 64 hexagrams, Ti/Yong, seasonal strength)
-  5. liuyao         : Wenwang Najia Liuyao (Jingfang 8 Palaces, Najia, 6 Relations/Spirits, Moving/Changed w/
-                      Huitou/Advance/Retreat/Tomb/Extinction, Day Tomb, Sanhe, Fanyin/Fuyin, Fushen)
-  6. fengshui       : XuanKong Flying Stars (24 Mountains, 9 Periods, Heshi, Sanban, Fuyin/Fanyin) + Bazhai + Annual Sha
-  7. xiaoliuren     : Daoist Xiao Liu Ren (3-palace progression & element interaction)
-  8. wuyun          : Huangdi Neijing Five Circuits & Six Qi (五运六气)
+Metaphysics Master Deterministic Engine v4.0 (Pure Python Stdlib)
+9 High-Precision Deterministic Modules (python3 -B -S zero external dependencies)
 """
 
 import argparse
@@ -20,10 +9,6 @@ import datetime
 import hashlib
 import json
 import math
-
-# ============================================================================
-# 1. CORE GANZHI & ASTRONOMICAL SOLAR LONGITUDE ENGINE
-# ============================================================================
 
 STEMS = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"]
 BRANCHES = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"]
@@ -48,11 +33,19 @@ BRANCH_COMBINE = {
     "子": "丑", "丑": "子", "寅": "亥", "亥": "寅", "卯": "戌", "戌": "卯",
     "辰": "酉", "酉": "辰", "巳": "申", "申": "巳", "午": "未", "未": "午",
 }
+BRANCH_HARM = {
+    "子": "未", "未": "子", "丑": "午", "午": "丑", "寅": "巳", "巳": "寅",
+    "卯": "辰", "辰": "卯", "申": "亥", "亥": "申", "酉": "戌", "戌": "酉",
+}
+BRANCH_DESTROY = {
+    "子": "酉", "酉": "子", "午": "卯", "卯": "午", "寅": "亥", "亥": "寅",
+    "申": "巳", "巳": "申", "辰": "丑", "丑": "辰", "戌": "未", "未": "戌",
+}
 BRANCH_PUNISH = {
     "子": "卯", "卯": "子", "寅": "巳", "巳": "申", "申": "寅",
     "丑": "戌", "戌": "未", "未": "丑", "辰": "辰", "午": "午", "酉": "酉", "亥": "亥",
 }
-# Five-Element 12 Changsheng key stages (长生, 墓, 绝) for Liuyao (水土同宫长生在申)
+
 ELEMENT_CHANGSHENG = {"水": "申", "土": "申", "木": "亥", "火": "寅", "金": "巳"}
 ELEMENT_TOMB = {"水": "辰", "土": "辰", "木": "未", "火": "戌", "金": "丑"}
 ELEMENT_JUE = {"水": "巳", "土": "巳", "木": "申", "火": "亥", "金": "寅"}
@@ -62,6 +55,12 @@ SANHE_GROUPS = [
     ({"亥", "卯", "未"}, "木局"),
     ({"寅", "午", "戌"}, "火局"),
     ({"巳", "酉", "丑"}, "金局"),
+]
+SANHUI_GROUPS = [
+    ({"亥", "子", "丑"}, "北方水方"),
+    ({"寅", "卯", "辰"}, "东方木方"),
+    ({"巳", "午", "未"}, "南方火方"),
+    ({"申", "酉", "戌"}, "西方金方"),
 ]
 
 JIANCHU_12 = ["建", "除", "满", "平", "定", "执", "破", "危", "成", "收", "开", "闭"]
@@ -78,6 +77,12 @@ MOON_GENERALS_BY_BAND = [
     ("戌", "河魁"), ("酉", "从魁"), ("申", "传送"), ("未", "小吉"),
     ("午", "胜光"), ("巳", "太乙"), ("辰", "天罡"), ("卯", "太冲"),
     ("寅", "功曹"), ("丑", "大吉"), ("子", "神后"), ("亥", "登明"),
+]
+
+NAYIN_60_NAMES = [
+    "海中金", "炉中火", "大林木", "路旁土", "剑锋金", "山头火", "涧下水", "城头土", "白蜡金", "杨柳木",
+    "泉中水", "屋上土", "霹雳火", "松柏木", "长流水", "沙中金", "山下火", "平地木", "壁上土", "金箔金",
+    "覆灯火", "天河水", "大驿土", "钗钏金", "桑柘木", "大溪水", "沙中土", "天上火", "石榴木", "大海水",
 ]
 
 
@@ -109,6 +114,35 @@ def solar_longitude(dt: datetime.datetime) -> float:
     return (true_long - 0.00569 - 0.00478 * math.sin(math.radians(omega))) % 360.0
 
 
+def find_jie_boundary(dt: datetime.datetime, direction: int) -> datetime.datetime:
+    lon0 = solar_longitude(dt)
+    shifted0 = (lon0 - 315.0) % 360.0
+    cur_band = int(shifted0 // 30.0)
+    target_band = (cur_band + 1) % 12 if direction > 0 else cur_band
+    target_lon = (315.0 + target_band * 30.0) % 360.0
+
+    def signed_diff(d: datetime.datetime) -> float:
+        return (solar_longitude(d) - target_lon + 180.0) % 360.0 - 180.0
+
+    step = datetime.timedelta(hours=12 * direction)
+    probe = dt
+    for _ in range(80):
+        nxt = probe + step
+        if (direction > 0 and signed_diff(probe) < 0 <= signed_diff(nxt)) or (
+            direction < 0 and signed_diff(nxt) < 0 <= signed_diff(probe)
+        ):
+            lo, hi = (probe, nxt) if direction > 0 else (nxt, probe)
+            for _ in range(28):
+                mid = lo + (hi - lo) / 2
+                if signed_diff(mid) < 0:
+                    lo = mid
+                else:
+                    hi = mid
+            return hi
+        probe = nxt
+    return dt + datetime.timedelta(days=15 * direction)
+
+
 def get_xunkong(day_stem: str, day_branch: str) -> list:
     s_idx = STEMS.index(day_stem)
     b_idx = BRANCHES.index(day_branch)
@@ -119,7 +153,6 @@ def get_xunkong(day_stem: str, day_branch: str) -> list:
 
 
 def get_xun_dungan(day_stem: str, day_branch: str) -> dict:
-    """Return mapping branch -> Dungan stem within the current 10-day Xun (empty string for Xunkong)."""
     s_idx = STEMS.index(day_stem)
     b_idx = BRANCHES.index(day_branch)
     xun_start = (b_idx - s_idx) % 12
@@ -127,6 +160,14 @@ def get_xun_dungan(day_stem: str, day_branch: str) -> dict:
     for i in range(10):
         mapping[BRANCHES[(xun_start + i) % 12]] = STEMS[i]
     return mapping
+
+
+def get_nayin_name(stem: str, branch: str) -> str:
+    s_idx, b_idx = STEMS.index(stem), BRANCHES.index(branch)
+    for k in range(60):
+        if k % 10 == s_idx and k % 12 == b_idx:
+            return NAYIN_60_NAMES[k // 2]
+    return "未知"
 
 
 def get_ganzhi_pillars(dt: datetime.datetime) -> dict:
@@ -224,9 +265,211 @@ def get_six_relation(self_elem: str, target_elem: str) -> str:
     return "未知"
 
 
-# ============================================================================
-# 2. DA LIU REN ENGINE v3.0 (含三传遁干、涉害孟仲季、伏吟杜传)
-# ============================================================================
+HIDDEN_STEMS = {
+    "子": ["癸"], "丑": ["己", "癸", "辛"], "寅": ["甲", "丙", "戊"],
+    "卯": ["乙"], "辰": ["戊", "乙", "癸"], "巳": ["丙", "庚", "戊"],
+    "午": ["丁", "己"], "未": ["己", "丁", "乙"], "申": ["庚", "壬", "戊"],
+    "酉": ["辛"], "戌": ["戊", "辛", "丁"], "亥": ["壬", "甲"],
+}
+
+BZ_CHANGSHENG_STAGES = ["长生", "沐浴", "冠带", "临官", "帝旺", "衰", "病", "死", "墓", "绝", "胎", "养"]
+BZ_CHANGSHENG_START = {
+    "甲": ("亥", 1), "乙": ("午", -1), "丙": ("寅", 1), "丁": ("酉", -1), "戊": ("寅", 1),
+    "己": ("酉", -1), "庚": ("巳", 1), "辛": ("子", -1), "壬": ("申", 1), "癸": ("卯", -1),
+}
+BZ_TIANYI = {
+    "甲": ["丑", "未"], "戊": ["丑", "未"], "庚": ["丑", "未"],
+    "乙": ["子", "申"], "己": ["子", "申"],
+    "丙": ["亥", "酉"], "丁": ["亥", "酉"],
+    "壬": ["巳", "卯"], "癸": ["巳", "卯"], "辛": ["午", "寅"],
+}
+BZ_LU = {"甲": "寅", "乙": "卯", "丙": "巳", "丁": "午", "戊": "巳", "己": "午", "庚": "申", "辛": "酉", "壬": "亥", "癸": "子"}
+BZ_YANGREN = {"甲": "卯", "乙": "寅", "丙": "午", "丁": "巳", "戊": "午", "己": "巳", "庚": "酉", "辛": "申", "壬": "子", "癸": "亥"}
+BZ_WENCHANG = {"甲": "巳", "乙": "午", "丙": "申", "丁": "酉", "戊": "申", "己": "酉", "庚": "亥", "辛": "子", "壬": "寅", "癸": "卯"}
+BZ_YIMA = {"申": "寅", "子": "寅", "辰": "寅", "寅": "申", "午": "申", "戌": "申", "巳": "亥", "酉": "亥", "丑": "亥", "亥": "巳", "卯": "巳", "未": "巳"}
+BZ_TAOHUA = {"申": "酉", "子": "酉", "辰": "酉", "寅": "卯", "午": "卯", "戌": "卯", "巳": "午", "酉": "午", "丑": "午", "亥": "子", "卯": "子", "未": "子"}
+BZ_HUAGAI = {"申": "辰", "子": "辰", "辰": "辰", "寅": "戌", "午": "戌", "戌": "戌", "巳": "丑", "酉": "丑", "丑": "丑", "亥": "未", "卯": "未", "未": "未"}
+MANGPAI_ROOTS = {
+    "甲": {"寅", "卯", "辰", "未"}, "乙": {"寅", "卯", "辰", "未"},
+    "丙": {"巳", "午", "未", "戌"}, "丁": {"巳", "午", "未", "戌"},
+    "戊": {"巳", "午", "未", "戌", "辰", "丑"}, "己": {"巳", "午", "未", "戌", "辰", "丑"},
+    "庚": {"申", "酉", "戌", "丑"}, "辛": {"申", "酉", "戌", "丑"},
+    "壬": {"亥", "子", "丑", "辰"}, "癸": {"亥", "子", "丑", "辰"},
+}
+TIAOHOU_GUIDE = {
+    "寅": "初春余寒，多喜丙火暖局，水多需土制，火多需水济",
+    "卯": "仲春木旺，视燥湿定用，金水相涵或火泄木秀",
+    "辰": "季春湿土，木旺需金疏或火暖",
+    "巳": "孟夏火炎，急需壬癸水调候兼庚辛发源",
+    "午": "仲夏极燥，首重壬癸水润燥，忌再见木火助炎",
+    "未": "季夏燥土，急需金水润泽疏通",
+    "申": "孟秋金寒水生，火金相济或水木泄秀",
+    "酉": "仲秋金旺，丁火锻金或壬水淘洗",
+    "戌": "季秋燥土，需水润木疏或金泄",
+    "亥": "孟冬寒水，急需丙丁火暖局、戊土止水",
+    "子": "仲冬极寒，首重丙火解冻、戊土筑堤",
+    "丑": "季冬冻土，喜丙火照暖、甲木疏土",
+}
+
+
+def get_ten_god(day_stem: str, target_stem: str) -> str:
+    de, te = STEM_ELEMENT[day_stem], STEM_ELEMENT[target_stem]
+    same_pol = (STEMS.index(day_stem) % 2) == (STEMS.index(target_stem) % 2)
+    if de == te:
+        return "比肩" if same_pol else "劫财"
+    if ELEMENT_GEN[de] == te:
+        return "食神" if same_pol else "伤官"
+    if ELEMENT_CONQ[de] == te:
+        return "偏财" if same_pol else "正财"
+    if ELEMENT_CONQ[te] == de:
+        return "七杀" if same_pol else "正官"
+    if ELEMENT_GEN[te] == de:
+        return "偏印" if same_pol else "正印"
+    return "未知"
+
+
+def bz_changsheng(stem: str, branch: str) -> str:
+    start_b, d = BZ_CHANGSHENG_START[stem]
+    idx = ((BRANCHES.index(branch) - BRANCHES.index(start_b)) * d) % 12
+    return BZ_CHANGSHENG_STAGES[idx]
+
+
+def calc_bazi(birth_str: str, gender: str = "m", lng: float = None) -> dict:
+    dt_raw = datetime.datetime.strptime(birth_str, "%Y-%m-%d %H:%M")
+    dt_calc = dt_raw
+    tst_note = "未启用真太阳时校正(按东八区钟表时)"
+    if lng is not None:
+        offset_min = (lng - 120.0) * 4.0
+        dt_calc = dt_raw + datetime.timedelta(minutes=offset_min)
+        tst_note = f"经度{lng}°真太阳时校正({offset_min:+.1f}分钟 -> {dt_calc.strftime('%Y-%m-%d %H:%M')})"
+
+    p = get_ganzhi_pillars(dt_calc)
+    p_clock = get_ganzhi_pillars(dt_raw)
+    yg, mg, dg, hg = p_clock["year_gz"], p_clock["month_gz"], p["day_gz"], p["hour_gz"]
+    ds = dg[0]
+    is_male = gender.lower() in ("m", "male", "男")
+    is_yang_year = (STEMS.index(yg[0]) % 2 == 0)
+    dy_dir = 1 if (is_yang_year == is_male) else -1
+
+    jie_dt = find_jie_boundary(dt_raw, dy_dir)
+    diff_days = abs((jie_dt - dt_raw).total_seconds()) / 86400.0
+    qiyun_years = int(diff_days // 3)
+    qiyun_months = int((diff_days % 3) * 4)
+    qiyun_age_approx = round(diff_days / 3.0, 1)
+
+    m_s_idx, m_b_idx = STEMS.index(mg[0]), BRANCHES.index(mg[1])
+    dayun_list = []
+    for k in range(1, 10):
+        s = STEMS[(m_s_idx + dy_dir * k) % 10]
+        b = BRANCHES[(m_b_idx + dy_dir * k) % 12]
+        start_age = qiyun_years + (k - 1) * 10 + (1 if qiyun_months >= 6 else 0)
+        dayun_list.append({
+            "step": k,
+            "ganzhi": s + b,
+            "start_age": start_age,
+            "age_range": f"{start_age}-{start_age + 9}岁",
+            "stem_ten_god": get_ten_god(ds, s),
+            "main_hidden_ten_god": get_ten_god(ds, HIDDEN_STEMS[b][0]),
+        })
+
+    pillars_detail = []
+    pillar_names = ["年柱(外/祖)", "月柱(外/提纲)", "日柱(内/己/配)", "时柱(内/子/归)"]
+    gz_list = [yg, mg, dg, hg]
+    for idx, (pname, gz) in enumerate(zip(pillar_names, gz_list)):
+        st, br = gz[0], gz[1]
+        h_list = [{"stem": hs, "ten_god": get_ten_god(ds, hs)} for hs in HIDDEN_STEMS[br]]
+        pillars_detail.append({
+            "pillar": pname,
+            "ganzhi": gz,
+            "stem_ten_god": "日主" if idx == 2 else get_ten_god(ds, st),
+            "hidden_stems": h_list,
+            "day_master_stage": bz_changsheng(ds, br),
+            "nayin": get_nayin_name(st, br),
+        })
+
+    brs = [gz[1] for gz in gz_list]
+    br_set = set(brs)
+    interactions = []
+    for i in range(4):
+        for j in range(i + 1, 4):
+            b1, b2 = brs[i], brs[j]
+            if BRANCH_CLASH[b1] == b2:
+                interactions.append(f"{b1}{b2}相冲")
+            if BRANCH_COMBINE[b1] == b2:
+                interactions.append(f"{b1}{b2}六合")
+            if BRANCH_HARM[b1] == b2:
+                interactions.append(f"{b1}{b2}相害(穿)")
+            if BRANCH_PUNISH.get(b1) == b2:
+                interactions.append(f"{b1}{b2}相刑")
+            if BRANCH_DESTROY[b1] == b2:
+                interactions.append(f"{b1}{b2}相破")
+    for grp, label in SANHE_GROUPS:
+        if grp.issubset(br_set):
+            interactions.append(f"地支三合{label}")
+    for grp, label in SANHUI_GROUPS:
+        if grp.issubset(br_set):
+            interactions.append(f"地支三会{label}")
+
+    elem_weights = {"木": 0.0, "火": 0.0, "土": 0.0, "金": 0.0, "水": 0.0}
+    for i, gz in enumerate(gz_list):
+        elem_weights[STEM_ELEMENT[gz[0]]] += 1.0
+        w_b = 3.0 if i == 1 else 1.5
+        elem_weights[BRANCH_ELEMENT[gz[1]]] += w_b
+    dm_elem = STEM_ELEMENT[ds]
+    gen_elem = [k for k, v in ELEMENT_GEN.items() if v == dm_elem][0]
+    same_party = round(elem_weights[dm_elem] + elem_weights[gen_elem], 1)
+    diff_party = round(sum(elem_weights.values()) - same_party, 1)
+
+    shensha = {
+        "天乙贵人": BZ_TIANYI[ds],
+        "日禄": BZ_LU[ds],
+        "羊刃": BZ_YANGREN[ds],
+        "文昌": BZ_WENCHANG[ds],
+        "驿马(以年日支)": sorted({BZ_YIMA[yg[1]], BZ_YIMA[dg[1]]}),
+        "桃花(以年日支)": sorted({BZ_TAOHUA[yg[1]], BZ_TAOHUA[dg[1]]}),
+        "华盖(以年日支)": sorted({BZ_HUAGAI[yg[1]], BZ_HUAGAI[dg[1]]}),
+        "日柱旬空": p["xunkong"],
+    }
+
+    inner_brs = {dg[1], hg[1]}
+    outer_brs = {yg[1], mg[1]}
+    root_audit = []
+    for pos_name, gz in zip(["年干", "月干", "时干"], [yg, mg, hg]):
+        st = gz[0]
+        r_set = MANGPAI_ROOTS[st]
+        in_inner = bool(r_set & inner_brs)
+        in_outer = bool(r_set & outer_brs)
+        where = "家里家外皆有根" if (in_inner and in_outer) else ("家里(日时)有根" if in_inner else ("家外(年月)有根" if in_outer else "虚浮无根"))
+        root_audit.append(f"{pos_name}{st}({get_ten_god(ds, st)}): {where}")
+
+    return {
+        "system": "四柱八字全盘引擎v4.0(含十神/藏干/大运/盲派体用)",
+        "input": f"{birth_str} ({'男' if is_male else '女'})",
+        "true_solar_time_note": tst_note,
+        "four_pillars": f"{yg} {mg} {dg} {hg}",
+        "day_master": f"{ds}({dm_elem})",
+        "pillars_detail": pillars_detail,
+        "interactions": list(dict.fromkeys(interactions)),
+        "element_balance": {
+            "weights": elem_weights,
+            "same_party_印比": same_party,
+            "diff_party_食伤财官": diff_party,
+            "preliminary_strength": "身旺/偏强" if same_party >= diff_party * 1.1 else ("身弱/偏弱" if diff_party >= same_party * 1.1 else "中和临界(须看月令与通根)"),
+            "tiaohou_note": TIAOHOU_GUIDE[mg[1]],
+        },
+        "mangpai_summary": {
+            "stem_roots": root_audit,
+            "principle": "年月为外/宾，日时为内/主；先辨体(印禄比食)与用(财官杀)，再看刑冲合害制化做功",
+        },
+        "shensha": shensha,
+        "dayun": {
+            "direction": "顺行" if dy_dir == 1 else "逆行",
+            "nearest_jie": jie_dt.strftime("%Y-%m-%d %H:%M"),
+            "qiyun_exact": f"约{qiyun_years}岁{qiyun_months}个月起运(折合{qiyun_age_approx}岁)",
+            "pillars": dayun_list,
+        },
+    }
+
 
 DLR_STEM_LODGE = {
     "甲": "寅", "乙": "辰", "丙": "巳", "丁": "未", "戊": "巳",
@@ -334,10 +577,10 @@ def calc_daliuren(time_str: str = None, day_gz: str = None, hour_branch: str = N
         else:
             c1 = k1_top if day_yang else k3_top
         c2 = BRANCH_PUNISH[c1]
-        if c2 == c1:  # 自刑杜传
+        if c2 == c1:
             c2 = k3_top if c1 == k1_top else k1_top
         c3 = BRANCH_PUNISH[c2]
-        if c3 == c2 or c3 == c1:  # 自刑或互刑取冲
+        if c3 == c2 or c3 == c1:
             c3 = BRANCH_CLASH[c2]
         chuan = [c1, c2, c3]
     elif offset == 6 and not zei_u and not ke_u:
@@ -356,7 +599,6 @@ def calc_daliuren(time_str: str = None, day_gz: str = None, hour_branch: str = N
                 c1 = biyong[0][1]
             else:
                 pool = biyong if len(biyong) > 1 else cands
-                # Compute Meng-Zhong-Ji rank (孟=2, 仲=1, 季=0) & Shehai depth
                 scored = []
                 for b, t in pool:
                     start_e = heaven_to_earth[t]
@@ -448,10 +690,6 @@ def calc_daliuren(time_str: str = None, day_gz: str = None, hour_branch: str = N
     }
 
 
-# ============================================================================
-# 3. ZI WEI DOU SHU ENGINE v3.0 (14主星 + 六吉六煞禄存 + 完整四化 + 大限 + 格局)
-# ============================================================================
-
 ZW_PALACE_NAMES = ["命宫", "兄弟", "夫妻", "子女", "财帛", "疾厄", "迁移", "交友", "官禄", "田宅", "福德", "父母"]
 NAYIN_30_ELEMENTS = [
     "金", "火", "木", "土", "金", "火", "水", "土", "金", "木",
@@ -485,6 +723,14 @@ ZW_HUOLING_BASE = {
     "申": (2, 10), "子": (2, 10), "辰": (2, 10),
     "巳": (3, 10), "酉": (3, 10), "丑": (3, 10),
     "亥": (9, 10), "卯": (9, 10), "未": (9, 10),
+}
+ZW_MINGZHU = {
+    "子": "贪狼", "丑": "巨门", "寅": "禄存", "卯": "文曲", "辰": "廉贞", "巳": "武曲",
+    "午": "破军", "未": "武曲", "申": "廉贞", "酉": "文曲", "戌": "禄存", "亥": "巨门",
+}
+ZW_SHENZHU = {
+    "子": "火星", "丑": "天相", "寅": "天梁", "卯": "天同", "辰": "文昌", "巳": "天机",
+    "午": "铃星", "未": "天相", "申": "天梁", "酉": "天同", "戌": "文昌", "亥": "天机",
 }
 
 
@@ -535,7 +781,6 @@ def calc_ziwei(lunar_month: int, lunar_day: int, year_gz: str, hour_branch: str,
     for sname, off in [("天府", 0), ("太阴", 1), ("贪狼", 2), ("巨门", 3), ("天相", 4), ("天梁", 5), ("七杀", 6), ("破军", 10)]:
         major_by_b[(tianfu_idx + off) % 12].append(tag_star(sname))
 
-    # 6 Auspicious + Lucun
     aux_by_b[(4 + (lunar_month - 1)) % 12].append(tag_star("左辅"))
     aux_by_b[(10 - (lunar_month - 1)) % 12].append(tag_star("右弼"))
     aux_by_b[(10 - h_idx) % 12].append(tag_star("文昌"))
@@ -546,7 +791,6 @@ def calc_ziwei(lunar_month: int, lunar_day: int, year_gz: str, hour_branch: str,
     lucun_idx = ZW_LUCUN[y_stem]
     aux_by_b[lucun_idx].append("禄存")
 
-    # 6 Malefics
     sha_by_b[(lucun_idx + 1) % 12].append("擎羊")
     sha_by_b[(lucun_idx - 1) % 12].append("陀罗")
     huo_base, ling_base = ZW_HUOLING_BASE[y_branch]
@@ -555,7 +799,6 @@ def calc_ziwei(lunar_month: int, lunar_day: int, year_gz: str, hour_branch: str,
     sha_by_b[(11 - h_idx) % 12].append("地空")
     sha_by_b[(11 + h_idx) % 12].append("地劫")
 
-    # Daxian (10-year major luck): Yang Male / Yin Female -> forward (+1), Yin Male / Yang Female -> reverse (-1)
     is_yang_year = (y_stem_idx % 2 == 0)
     dx_dir = 1 if (is_yang_year == is_male) else -1
     daxian_by_b = {}
@@ -566,27 +809,34 @@ def calc_ziwei(lunar_month: int, lunar_day: int, year_gz: str, hour_branch: str,
 
     palaces = []
     branch_to_pname = {}
+    laiyin_palaces = []
     for step, pname in enumerate(ZW_PALACE_NAMES):
         b_idx = (ming_idx - step) % 12
         branch_to_pname[b_idx] = pname
+        is_laiyin = (palace_stems[b_idx] == y_stem and b_idx not in (0, 1))
+        if is_laiyin:
+            laiyin_palaces.append(f"{pname}({palace_stems[b_idx]}{BRANCHES[b_idx]})")
         palaces.append({
             "palace": pname,
             "is_shengong": b_idx == shen_idx,
+            "is_laiyin": is_laiyin,
             "ganzhi": palace_stems[b_idx] + BRANCHES[b_idx],
             "daxian": daxian_by_b[b_idx],
             "major_stars": major_by_b[b_idx] or ["(空宫借对宫)"],
             "auspicious_stars": aux_by_b[b_idx],
             "malefic_stars": sha_by_b[b_idx],
         })
+    if not laiyin_palaces:
+        for p in palaces:
+            if p["ganzhi"][0] == y_stem:
+                p["is_laiyin"] = True
+                laiyin_palaces.append(f"{p['palace']}({p['ganzhi']})")
 
-    # Pattern detection on Ming Sanfang Sizheng
     sanfang_indices = [ming_idx, (ming_idx + 6) % 12, (ming_idx - 4) % 12, (ming_idx + 4) % 12]
-    sf_stars_raw = set()
-    sf_sihua = set()
+    sf_stars_raw, sf_sihua = set(), set()
     for idx in sanfang_indices:
         for s in major_by_b[idx] + aux_by_b[idx] + sha_by_b[idx]:
-            base = s.split("[")[0]
-            sf_stars_raw.add(base)
+            sf_stars_raw.add(s.split("[")[0])
             if "[" in s:
                 sf_sihua.add(s.split("[")[1].rstrip("]"))
 
@@ -610,11 +860,14 @@ def calc_ziwei(lunar_month: int, lunar_day: int, year_gz: str, hour_branch: str,
         patterns.append("明珠出海格")
 
     return {
-        "system": "紫微斗数v3.0(十四主星+六吉六煞禄存+四化+大限)",
+        "system": "紫微斗数v4.0(十四主星+六吉六煞禄存+四化+大限+来因宫)",
         "input_lunar": f"{year_gz}年 农历{lunar_month}月{lunar_day}日 {hour_branch}时 ({'男' if is_male else '女'})",
         "bureau": bureau_name,
         "minggong": f"{palace_stems[ming_idx]}{BRANCHES[ming_idx]}",
         "shengong": f"{branch_to_pname[shen_idx]}({palace_stems[shen_idx]}{BRANCHES[shen_idx]})",
+        "laiyin_palace": laiyin_palaces[0] if laiyin_palaces else "未检出",
+        "mingzhu": ZW_MINGZHU[BRANCHES[ming_idx]],
+        "shenzhu": ZW_SHENZHU[y_branch],
         "daxian_direction": "顺行" if dx_dir == 1 else "逆行",
         "sihua": sihua_map,
         "detected_patterns": patterns,
@@ -627,10 +880,6 @@ def calc_ziwei(lunar_month: int, lunar_day: int, year_gz: str, hour_branch: str,
         "twelve_palaces": palaces,
     }
 
-
-# ============================================================================
-# 4. WUYUN LIUQI ENGINE (黄帝内经·五运六气)
-# ============================================================================
 
 WUYUN_STEM = {
     "甲": ("土运太过", "雨湿流行，肾水受邪"), "己": ("土运不及", "风气乃行，脾土偏弱"),
@@ -653,10 +902,6 @@ def calc_wuyun(year: int) -> dict:
     steps = [{"period": step_names[i], "host_qi": host_order[i], "guest_qi": LIUQI_ORDER[(sitian_idx - 2 + i) % 6]} for i in range(6)]
     return {"system": "黄帝内经·五运六气", "year": year, "year_gz": ys + yb, "central_circuit": dayun, "circuit_note": dayun_note, "sitian_H1": LIUQI_ORDER[sitian_idx], "zaiquan_H2": LIUQI_ORDER[zaiquan_idx], "six_steps": steps}
 
-
-# ============================================================================
-# 5. BAGUA, 64 HEXAGRAMS, MEIHUA & LIUYAO v3.0 (含化墓化绝/日墓/三合/反伏吟)
-# ============================================================================
 
 TRIGRAMS_BY_XIANTIAN = {
     1: ("乾", "天", "金", (1, 1, 1)), 2: ("兑", "泽", "金", (1, 1, 0)),
@@ -815,6 +1060,7 @@ def calc_liuyao(lines: list = None, date_str: str = None, seed_text: str = None,
         elem = BRANCH_ELEMENT[br]
         rel = get_six_relation(palace_elem, elem)
         present_rels.add(rel)
+        s_state = seasonal_strength(mb, elem)
         if is_m:
             active_branches.add(br)
         tags = []
@@ -827,13 +1073,19 @@ def calc_liuyao(lines: list = None, date_str: str = None, seed_text: str = None,
         if BRANCH_CLASH[mb] == br:
             tags.append("月破")
         if BRANCH_CLASH[db] == br:
-            tags.append("日冲(暗动)" if seasonal_strength(mb, elem) in ("旺", "相") else "日冲(日破)")
+            if not is_m and s_state in ("旺", "相"):
+                tags.append("暗动(日冲旺相)")
+                active_branches.add(br)
+            elif not is_m:
+                tags.append("日破(日冲休囚)")
+            else:
+                tags.append("日冲(动爻逢冲)")
         if BRANCH_COMBINE[mb] == br:
             tags.append("月合")
         if BRANCH_COMBINE[db] == br:
             tags.append("日合")
         if ELEMENT_TOMB[elem] == db:
-            tags.append("入日墓")
+            tags.append("入空日墓(虚困易脱)" if db in xk else "入日墓")
 
         change_info = None
         if is_m:
@@ -856,7 +1108,7 @@ def calc_liuyao(lines: list = None, date_str: str = None, seed_text: str = None,
             else:
                 cn.append("化比和")
             if ELEMENT_TOMB[elem] == cb:
-                cn.append("化墓")
+                cn.append("化空墓(虚困易脱)" if cb in xk else "化墓")
             if ELEMENT_JUE[elem] == cb:
                 cn.append("化绝")
             if ELEMENT_CHANGSHENG[elem] == cb:
@@ -866,7 +1118,7 @@ def calc_liuyao(lines: list = None, date_str: str = None, seed_text: str = None,
         yao_rows.append({
             "position": pos, "raw_value": val, "yin_yang": "阳" if val in (7, 9) else "阴", "moving": is_m,
             "six_spirit": SIX_SPIRITS_ORDER[(sp_start + i) % 6], "six_relation": rel,
-            "branch": br, "element": elem, "seasonal_strength": seasonal_strength(mb, elem), "tags": tags, "change": change_info,
+            "branch": br, "element": elem, "seasonal_strength": s_state, "tags": tags, "change": change_info,
         })
 
     fushen = []
@@ -899,7 +1151,6 @@ def calc_liuyao(lines: list = None, date_str: str = None, seed_text: str = None,
         if all(main_br[i] == chg_br[i] for i in range(6)):
             special.append("卦变伏吟")
 
-    # Sanhe detection across moving/changed branches + month/day
     sanhe_hits = []
     pool_sanhe = active_branches | {mb, db}
     for grp, label in SANHE_GROUPS:
@@ -909,17 +1160,13 @@ def calc_liuyao(lines: list = None, date_str: str = None, seed_text: str = None,
             sanhe_hits.append(f"动爻会日月三合{label}")
 
     return {
-        "system": "文王纳甲六爻v3.0", "cast_mode": cast_mode, "input_lines_bottom_to_top": lines,
+        "system": "文王纳甲六爻v4.0", "cast_mode": cast_mode, "input_lines_bottom_to_top": lines,
         "pillars": pillars_out, "main_hexagram": main_hex["name"],
         "changed_hexagram": changed_hex["name"] if has_moving else "静卦无变",
         "palace": f"{palace_name}宫({palace_elem}) · {gen}", "shi_ying": {"shi": shi_pos, "ying": ying_pos},
         "special_structure": special + sanhe_hits, "lines_bottom_to_top": yao_rows, "fushen": fushen,
     }
 
-
-# ============================================================================
-# 6. FENGSHUI v3.0 (含合十/三般卦/伏反吟) + XIAOLIUREN + ZERI
-# ============================================================================
 
 MOUNTAINS_24 = [
     ("子", 0.0, 1, "天", -1), ("癸", 15.0, 1, "人", -1),
@@ -1070,11 +1317,16 @@ def calc_zeri(start_date: str, days: int, birth_branch: str = None) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Metaphysics Master Deterministic Engine v3.0")
+    parser = argparse.ArgumentParser(description="Metaphysics Master Deterministic Engine v4.0")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_alm = sub.add_parser("almanac")
     p_alm.add_argument("--date", required=True)
+
+    p_bz = sub.add_parser("bazi")
+    p_bz.add_argument("--birth", required=True, help="YYYY-MM-DD HH:MM (UTC+8)")
+    p_bz.add_argument("--gender", default="m")
+    p_bz.add_argument("--lng", type=float)
 
     p_dlr = sub.add_parser("daliuren")
     p_dlr.add_argument("--time")
@@ -1124,6 +1376,8 @@ def main():
     if args.cmd == "almanac":
         dt = datetime.datetime.strptime(args.date, "%Y-%m-%d") if len(args.date) == 10 else datetime.datetime.strptime(args.date, "%Y-%m-%d %H:%M")
         out = get_ganzhi_pillars(dt)
+    elif args.cmd == "bazi":
+        out = calc_bazi(args.birth, args.gender, args.lng)
     elif args.cmd == "daliuren":
         out = calc_daliuren(args.time, args.day_gz, args.hour_branch, args.moon_general, args.period)
     elif args.cmd == "ziwei":
